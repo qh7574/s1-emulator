@@ -1,0 +1,35 @@
+# Downloaded dependencies, source/build trees and all temporary outputs
+/_deps/
+/_scratch/
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+# Private firmware, memory/NAND images and generated binaries
+*.bin
+*.BIN
+*.zip
+*.img
+*.raw
+*.qcow2
+*.elf
+*.o
+*.so
+
+# External firmware inputs and key/credential material are never repository source.
+/firmware/
+/keys/
+/secrets/
+/private/
+/_inputs/
+*.upd
+*.UPD
+*.key
+*.KEY
+*.pem
+*.PEM
+*.der
+*.p12
+*.pfx
+.env
+.env.*

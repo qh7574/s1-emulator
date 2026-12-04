@@ -1,0 +1,19 @@
+{
+  "s1_source_commit": "f8af9cbb465356305a765f36a824ba6442f61a7b",
+  "qemu": {
+    "version": "9.2.4",
+    "url": "https://github.com/qemu/qemu/archive/refs/tags/v9.2.4.tar.gz",
+    "sha256": "c60f39779f3958152cf181db7aa33cce361a075f727a910679bbc3e3815f156f"
+  },
+  "s5": {
+    "repository": "https://github.com/LumiMod/s5-emulator",
+    "commit": "0f6708bbc7342b26611816fbc85de5197825e092",
+    "files": {
+      "apply_qemu_patches.py": "56f0e76900a6e24cac991b048b22e94ea02247477b894d0618fff963ee331d9c",
+      "s5.c": "7a51907d2637037dfb531cfb6df9c7376035f338d8166d7648aa9b96080417d0",
+      "s5-rtos.c": "89745b77c5d0a46db7228bcbe36499b48f5a7a88c5f45e5e0ebf94957730e7bf",
+      "s5-rtc-peer.c": "3e34476bbb18c0b8a4e53cd3af999858bbf52e918bb614ded53a7810fcf0488e",
+      "board-setup.h": "10b9d1fe3481131b71a52003f161182a6b503546f4d331bd74c42681f28dfae5"
+    }
+  }
+}
