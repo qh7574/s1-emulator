@@ -87,6 +87,8 @@ PCIe 为显式实验选项（`S1_PCIE=1`）；AXI 相对窗口需 `S1_PCIE_CFG_W
 
 ## 来源与许可
 
+除另有声明外，本项目原创代码采用 **GNU General Public License v2 或后续版本（`GPL-2.0-or-later`）**，完整协议见 [LICENSE](LICENSE)。第三方代码及上游衍生内容继续遵循各自的版权和许可声明；本授权不涵盖官方固件、密钥或其他外部输入。
+
 - [QEMU 9.2.4](https://github.com/qemu/qemu/tree/v9.2.4)：遵循其原有许可证。
 - [LumiMod/s5-emulator](https://github.com/LumiMod/s5-emulator)：固定参考源码的提交和摘要见 `deps.lock.json`。
 - 保留已有 SPDX 与版权声明，不为第三方内容重新指定许可。源码同步说明见 [SOURCES](docs/SOURCES.md)。
