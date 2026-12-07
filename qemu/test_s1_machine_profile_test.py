@@ -44,5 +44,17 @@ class ExecutableIdentityTests(unittest.TestCase):
             self.assertEqual(report['qemu_sha256'], hashlib.sha256((local / 'qemu-system-arm').read_bytes()).hexdigest())
 
 
+class APUFixtureRegionTests(unittest.TestCase):
+    def test_detects_actual_bootstrap_and_runtime_region_names(self):
+        names=['s1-apu.bootstrap-mailbox','s1-apu.explicit-runtime-request',
+               's1-apu.bootstrap-controls']
+        tree='\n'.join('0000-0010 (prio 10, i/o): '+name for name in names)
+        self.assertCountEqual(probe.mapped_apu_fixtures(tree),names)
+
+    def test_plain_coprocessor_ram_is_not_an_enabled_fixture(self):
+        self.assertEqual(probe.mapped_apu_fixtures(
+            '0000-ffff (prio 0, ram): coprocessor-upload-sram'),[])
+
+
 if __name__ == '__main__':
     unittest.main()

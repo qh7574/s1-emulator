@@ -16,6 +16,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from qarm import QemuArm
 
 
+APU_FIXTURE_REGIONS = (
+    's1-apu.bootstrap-mailbox',
+    's1-apu.bootstrap-controls',
+    's1-apu.explicit-runtime-request',
+)
+
+
+def mapped_apu_fixtures(memory_tree):
+    """Name the opt-in regions actually used by the APU fixture headers."""
+    return [name for name in APU_FIXTURE_REGIONS if name in memory_tree]
+
+
 def run_case(binary, root, name, machine, settings, split, highmem):
     case_dir = root / name
     case_dir.mkdir()
@@ -67,7 +79,8 @@ def run_case(binary, root, name, machine, settings, split, highmem):
             for prop in ('display-test-state-json', 'frame-test-state-json'):
                 state = json.loads(emu.qmp.cmd('qom-get', {'path': '/machine', 'property': prop}))
                 check(prop + ' default disabled', state['enabled'] is False, state)
-            check('APU runtime fixture not mapped by machine selection', 's1-apu-runtime' not in tree)
+            apu_regions = mapped_apu_fixtures(tree)
+            check('APU bootstrap/runtime fixtures not mapped by machine selection', not apu_regions, apu_regions)
             for prop in ('s1-center-key-released', 's1-key-inputs-idle', 's1-aux-detect-released'):
                 state = emu.qmp.cmd('qom-get', {'path': '/machine', 'property': prop})
                 check(prop + ' not implicitly asserted', state is False, state)
@@ -76,9 +89,11 @@ def run_case(binary, root, name, machine, settings, split, highmem):
             layout = json.loads(emu.qmp.cmd('qom-get', {'path': '/machine', 'property': 'ram-layout-json'}))
             row['reported_layout'] = layout
             check('reported physical capacity remains unverified', layout['physical_camera_capacity_verified'] is False)
-            if machine == 's1-rtos':
-                check('native profile reports independent high view', layout['profile'] == 's1-rtos' and layout['high_alias']['aliases_low'] is False, layout)
-                check('native profile reports DTB highmem extent', layout['linux_highmem'] == {'enabled': True, 'base': 0x1f0000000, 'size': 128 * 1024 * 1024}, layout)
+            check('reported machine profile matches selection', layout['profile'] == machine, layout)
+            check('reported high view matches actual backing', layout['high_alias']['aliases_low'] is (not split), layout)
+            expected_highmem = {'enabled': highmem, 'base': 0x1f0000000,
+                                'size': 128 * 1024 * 1024 if highmem else 0}
+            check('reported highmem matches actual mapping', layout['linux_highmem'] == expected_highmem, layout)
             row['passed'] = True
     except Exception as error:
         row.update(error=repr(error), traceback=traceback.format_exc())

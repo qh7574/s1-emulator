@@ -1,47 +1,42 @@
 # LUMIX S1 QEMU 研究虚拟机
 
-> **项目仍在开发，尚未完全完成。** 当前是 Panasonic LUMIX DC-S1 的部分硬件模型与固件启动研究环境。完整相机启动、稳定可操作的原厂 GUI 和拍照/录像功能尚未完成。
+> **项目仍在开发，尚未完全完成。** 当前可用于固定实验配置下的有限启动烟雾测试，尚未完成可重复的完整启动基线验收。稳定可操作的原厂 GUI、完整相机功能和第三方固件正确启动的最终验收仍未完成。
 
-本仓库从研究提交 `f8af9cbb465356305a765f36a824ba6442f61a7b` 整理，只保留构建 QEMU 研究机型所需的源码、补丁、构建入口和最小验证工具。目录整理不改变机型 C 实现；第三方源码按固定版本下载，不包含原厂固件、解密组件、NAND/内存镜像、预编译 QEMU、运行日志或个人交接记录。
+本次同步研究主线提交 `efc4ce07a6817e5917df5175641512dea65f248a`（2026-12-07），保留虚拟机模型、维护补丁、可独立使用的证据判定模块和无固件测试。官方固件、密钥、NAND/内存镜像、预编译 QEMU 和私有实验记录不随仓库发布。
 
-## S1 RTOS 与 S1 Linux 的迁移状态
+## 当前进度
 
-固件研究对象已经是 **S1 的 RTOS 与 S1 的 Linux**，并非在运行 S5 固件。当前构建同时提供 `s1-rtos` 和 `s1-linux`：前者是四核 RTOS/协同启动研究机型，后者是独立的单核 Linux 侧研究机型。保留 `s5-rtos` / `s5-linux` 是为了共享设备实现和兼容回归，不能据这些名称把固件来源判断为 S5。
-
-两种运行路径的验证范围不同：
-
-- **原厂协同启动路径**：S1 原厂 loader/program 已运行，CPU3 已实际进入 S1 Linux 用户态 `/sbin/init`。最新 `s1-rtos` 候选的历史重放也保存了该状态（PC `0x11aa0`、USR 模式），不是只有内核地址或机型注册证据。此前完整观测还确认原厂 rcS 执行、`cpu_iccdrv` 与 `cpu_icsmdrv` 初始化返回 0；这不等于所有 ICC 应用命令或相机服务均已通过。
-- **独立 Linux 路径**：`s1-linux` 提供单核 Linux-half 研究入口；早期实验曾使用调整后的设备树、根文件系统和启动脚本。不能把这些早期调整误写为后来原厂协同启动路径的必要条件，后者已有原 DTB、原 SquashFS、未修改 init 的实际执行记录。
-
-最新拆分完成的是明确的 S1 板级 profile 与内存默认配置。完整硬件行为、稳定 GUI、RTC 保存等验收仍未完成；原共享启动入口也没有被自动替换。
-
-因此，准确状态是“**已具备 S1 RTOS 与 S1 Linux 专用研究机型及运行成果**”，不是“整个相机软件与硬件模拟已经全部迁移验收完成”。本仓库收录两种机型的构建源码；不收录外部固件及 Linux/GUI 的私有启动配方。
-
-## 当前进度（截至 2026-12-04）
-
-| 部分 | 已实现或已观察到的结果 | 边界 |
+| 部分 | 已实现或已验证的范围 | 尚未覆盖 |
 | --- | --- | --- |
-| 独立 S1 RTOS 机型 | 可显式选择 `s1-rtos`，共享既有 S5 设备后端；四核 Cortex-A7；默认独立高低 RAM 与 `0x1f0000000` 起的 128 MiB 高内存区域 | 实验地址空间布局，不代表已测定真机 RAM 容量；S5 兼容机型保留 |
-| S1 Linux 侧适配 | `s1-linux` 已提供；原厂协同链的 CPU3 已执行 S1 原厂 init，历史观测确认 rcS 与两个跨核驱动初始化成功 | 不能等同于完整服务、ICC 命令往返及相机外设全部可用；本次发布构建未重跑固件链 |
-| 启动与存储模型 | NAND MMIO、boot FIFO、boot remap、DDR/PHY/APU 研究模型已实现 | PHY/APU 等合成夹具需显式启用；未实现真实 DSP/APU 指令、NAND ECC/时序/磨损 |
-| 原厂固件启动研究 | 在私有输入与显式夹具下，原 loader/NAND 曾自然加载到 S1 program 入口；新候选到达地区确认、Clock Set 提示和日期编辑的场景检查点 | 这是此前研究记录，不是默认无夹具整机启动通过；本仓库不包含固件或完整 GUI 重放配方 |
-| 原厂 GUI 路径 | 已有软件图形替代与原厂图形调用观察记录 | 不能当作真实 GPU/显示扫描输出，尚未验收稳定完整菜单或拍摄主界面 |
-| 日期保存流程 | 此前新候选的 GUI 重放在请求 026/027 的 CENTER 释放/重采样阶段失败 | RTC 时间持久保存与画面身份尚未验收；后续重放器修复后未重跑完整 GUI |
+| S1 RTOS / Linux | 提供四核 `s1-rtos` 协同启动研究机型及独立单核 `s1-linux`；原厂链已有 S1 Linux 用户态 init、rcS 与跨核驱动初始化的历史运行证据 | 完整原厂服务、硬件行为及稳定整机启动仍未全部验收 |
+| PCIe / NVMe | 显式启用的 DesignWare 适配、AXI 相对配置/内存窗口、DBI 字节访问、零 PCI BAR 地址和 NVMe 单向量 MSI 支持已加入维护源码 | 模拟介质与实验链路行为，不代表真实存储卡、电气或时序保真 |
+| VFP 上下文 | 已移除旧研究补丁的无条件访问放行，恢复 A/M-profile 检查；同一双用户任务 lazy-FP 回归在研究环境由 RED 转 GREEN，原厂 Linux 异常/save/reload 链有同轮记录 | 不证明全部历史响应头损坏或所有 pending 根因均已定位 |
+| 严格存储启动 G2 | 研究记录共 25 次实际冷启动，关闭后存储联合判定为 **16 PASS / 9 INCONCLUSIVE / 0 FAIL_CONFIRMED**；最新第25轮 G2 PASS | 这些是不同诊断 hook 的累计结果，不能当作完整启动成功率或同配置连续十轮 |
+| 设置界面 G3 | 较早诊断轮生成的地区/时区选择页已被独立确认；最新第25轮在首次按键前 readiness 超出预算后停止，没有按下 CENTER | 地区 Set、日期保存、拍摄 HUD 尚未在当前路线闭环；不能把不同轮的状态拼成一次成功 |
+| 完整基线 G4–G7 | 已有事务配对、输入释放、同轮文件身份、三态和系列门禁的宿主测试 | **完整单轮 PASS 仍为0，正式冻结后连续十轮尚未开始，第三方接入最终验收未完成** |
 
-本次整理后的最小目录已在独立 WSL/ext4 环境完成 QEMU 9.2.4 编译，主机测试 **9/9**、实际 profile **4/4 案例、86/86 检查**通过；这是本次构建验证，与下列来源提交的历史研究测试分开。环境、命令及未覆盖范围见 [本次验证记录](docs/VALIDATION.md)。
+上述冷启动和原厂运行数字来自研究仓库的封存记录，本次公开同步没有重跑原厂固件。另有一次 QEMU 创建前的宿主失败单独计数。详细关卡、前沿与历史证据边界见 [进展记录](docs/PROGRESS.md)；公开源码的实际构建与测试结果见 [验证记录](docs/VALIDATION.md)。
 
-此前在原研究环境的验证记录包括：主机单元套件 **25/25**、QEMU profile **4/4 案例、86/86 检查**、NAND MMIO **6/6 案例、102/102 检查**，以及 S5/S1 的 boot FIFO 定向检查。这些计数属于不同测试范围，不能相加成整机或 GUI 完成率。本仓库只保留其中可独立使用的补丁、场景合同和 profile 验证子集；原始私有运行材料未随仓库发布。
+S1 RTOS 与 Linux 的固件研究对象均来自 S1。`s1-rtos` 的 CPU3 可在原厂协同链中运行 Linux；`s1-linux` 是另一条独立 Linux 研究入口，不必另起该机型才能在协同链中运行 Linux。RAM 配置属于实验地址空间，真机物理容量仍未验证。
 
-下一步仍需解决 CENTER 释放/重采样，完成 GUI 稳定重复、画面身份及 RTC 持久化验收；历史 IRQ park 问题也未闭环。
+## 公开代码范围
+
+- `qemu/`：机型与设备模型、QEMU 补丁、无固件的 profile/PCIe/NVMe 探针，以及对应宿主测试。
+- `s1_boot_evidence.py` 与 `s1_baseline_contract.py`：配对原请求/响应，保守判定 `PASS`、`FAIL_CONFIRMED`、`INCONCLUSIVE`；缺事务、旧图、错 context、跨 case 拼接及不完整系列不得冒充通过。
+- `s1_checkpoint_contract.py`、`s1_key_route.py`：场景、原扫描释放和路由 readiness 检查；校验观察证据，不强写 guest 状态。
+- `s1_arm_mmu_evidence.py`、`s1_kernel_log.py`、`s1_startup_trace.py`：供外部已拥有的暂停 VM 集成的底层观察模块。它们本身不是完整启动入口，使用原厂地址时仍须校验外部固件版本。
+
+完整 owner 启动包装、GUI/Cairo 参考实现、ABI 表和最新 supported51 等临时诊断仍依赖研究环境，未作为可直接运行的公开入口提供。宿主合成正例和单元测试通过不代表真实原厂 case 已通过。公开原始源码来源、少量布局适配及未收录工具见 [来源说明](docs/SOURCES.md)。
 
 ## 构建环境
 
-推荐 **Ubuntu 24.04 / WSL2 Ubuntu 24.04、Python 3.12+、GCC、Ninja**。Windows 宿主请在 WSL2 内运行构建。需要网络下载 QEMU、固定版本 S5 参考文件及 QEMU 自身构建依赖；编译不需要相机固件。
+推荐 **Ubuntu 24.04 / WSL2 Ubuntu 24.04、Python 3.12+、GCC、Ninja**。Windows 宿主请在 WSL2 的 Linux 文件系统目录中构建。需要网络下载 QEMU、固定参考源码和 QEMU 自身构建依赖；编译无需相机固件。
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y build-essential python3 python3-venv ninja-build \
-  pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev git curl
+  pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev git curl \
+  binutils-arm-none-eabi
 ```
 
 在仓库根目录运行：
@@ -51,37 +46,47 @@ python3 scripts/fetch-deps.py
 bash scripts/build.sh
 ```
 
-下载器根据 `deps.lock.json` 验证文件 SHA-256；QEMU 固定为 **9.2.4**，S5 参考文件固定到 `LumiMod/s5-emulator` 的指定提交。所有下载、解压、构建及测试临时文件都在仓库的 `_deps/`、`_scratch/` 下，均不进入版本管理。构建不会执行 `ninja install`，也不需要 root；输出为 `_scratch/qemu-9.2.4/build/qemu-system-arm`。
+下载器按 `deps.lock.json` 校验 SHA-256，QEMU 固定为 **9.2.4**。下载位于 `_deps/`，解压、构建和测试位于 `_scratch/`，均被 Git 忽略。构建无需 root，不执行 `ninja install`；输出为 `_scratch/qemu-9.2.4/build/qemu-system-arm`。可用 `S1_BUILD_JOBS=8 bash scripts/build.sh` 限制编译并行度。
 
-首次配置如需下载 QEMU 自身的 Python/子项目依赖，须保持网络可用。请在全新的 Linux 文件系统目录中构建；Windows 挂载盘的符号链接或权限限制可能妨碍编译。
+首次配置可能联网获取 QEMU 自身的 Python/子项目构建依赖。已有研究源码树应先单独备份；本仓库构建入口只处理当前 checkout 内的下载源码。
 
-## 最小验证（不需要固件）
+## 无固件验证
+
+宿主测试需 `cc`；PCIe/NVMe 探针还需 `binutils-arm-none-eabi`。每次探针必须使用全新的输出目录。
 
 ```bash
 mkdir -p _scratch/tmp
 export TMPDIR="$PWD/_scratch/tmp"
 export PYTHONDONTWRITEBYTECODE=1
 python3 -B -m unittest discover -s qemu -p 'test_*.py' -v
-python3 -B qemu/s1_machine_profile_test.py \
-  --qemu "$PWD/_scratch/qemu-9.2.4/build/qemu-system-arm" \
-  --out "$PWD/_scratch/profile-check-01"
+QEMU="$PWD/_scratch/qemu-9.2.4/build/qemu-system-arm"
+python3 -B qemu/s1_machine_profile_test.py --qemu "$QEMU" --out "$PWD/_scratch/profile-01"
+python3 -B qemu/s1_pcie_test.py --qemu "$QEMU" --out "$PWD/_scratch/pcie-01"
+python3 -B qemu/s1_pcie_aperture_test.py --qemu "$QEMU" --out "$PWD/_scratch/aperture-01"
+python3 -B qemu/s1_pcie_aperture_test.py --qemu "$QEMU" --control --out "$PWD/_scratch/aperture-control-01"
+python3 -B qemu/s1_pcie_aperture_test.py --qemu "$QEMU" --bar 0 --out "$PWD/_scratch/aperture-zero-bar-01"
+python3 -B qemu/s1_nvme_admin_test.py --qemu "$QEMU" --out "$PWD/_scratch/nvme-msix-01"
+python3 -B qemu/s1_nvme_admin_test.py --qemu "$QEMU" --interrupt msi --enable-msi \
+  --out "$PWD/_scratch/nvme-msi-01"
+python3 -B qemu/s1_nvme_admin_test.py --qemu "$QEMU" --interrupt msi --expect-no-msi --out "$PWD/_scratch/nvme-no-msi-01"
+python3 -B qemu/s1_nvme_admin_test.py --qemu "$QEMU" --interrupt msi --enable-msi --mask-then-unmask --out "$PWD/_scratch/nvme-masked-01"
 ```
 
-profile 探针执行真实 ARM store，检查 S1/S5 的高低地址隔离/别名、高内存首末端、四核和默认夹具状态。每次必须使用全新的输出目录；它只创建并清理自己的测试虚拟机。测试通过说明对应研究模型符合已覆盖契约，不代表原厂 GUI 或整机启动完成。
+这些探针实际执行自建 ARM 程序，使用新生成的合成 NVMe 介质；不加载官方固件或研究 NAND，不连接既有 VM。profile 校验内存隔离/别名、128 MiB 高内存、四核和默认夹具关闭状态；PCIe/NVMe 校验地址窗口、访问宽度、DMA 和中断链。它们通过只证明已覆盖的研究模型契约。
+
+PCIe 为显式实验选项（`S1_PCIE=1`）；AXI 相对窗口需 `S1_PCIE_CFG_WINDOW=1`，NVMe 单向量 MSI 需设备属性 `x-msi=on`。探针会按案例设置环境。模拟 PHY/APU、UART 响应、frame/LCD 输入及软件图形替代须在各自实验 profile 中明确声明；真实 DSP/GPU/传感器和完整硬件时序不在已验证范围内。
 
 ## 固件、密钥与外部引用
 
-本仓库不收录或分发官方固件、解密后的 loader/program/rootfs 或 NAND/内存镜像。**本项目不提供任何密钥。** 构建脚本只下载 QEMU 和五个 S5 参考源码文件，不会下载相机固件或密钥。相关资料仅在此列出引用位置：
+本仓库不收录或分发官方固件、解密后的 loader/program/rootfs 或 NAND/内存镜像。**本项目不提供任何密钥。** 构建脚本不会下载相机固件或密钥，相关资料仅列引用位置：
 
-- [Panasonic DC-S1 官方固件下载页](https://av.jpn.support.panasonic.com/support/global/cs/dsc/download/ff/dl/s1.html)：S1 固件的官方来源；研究基线为 S1 V2.4。
+- [Panasonic DC-S1 官方固件下载页](https://av.jpn.support.panasonic.com/support/global/cs/dsc/download/ff/dl/s1.html)：研究基线为 S1 V2.4。
 - [LUMIX 第一代固件密钥指南](https://github.com/qh7574/lumix-gen1-fw-key-guide)：密钥相关说明。
 
-编译和上述 profile 测试无需原厂固件。运行原厂启动链则需要自行提供匹配的 loader、program、NAND 等输入，并明确配置所需夹具；本仓库没有提供一键完整相机启动入口。GUI 重放还依赖未纳入此最小构建仓库的图形辅助模块、ABI 数据与实验配方。
-
-模型中的未知 MMIO 和合成响应不应解释为已实现真实相机硬件。
+运行原厂链需要自行提供匹配且身份明确的外部输入；未知或重定位过的第三方镜像不能直接借用原厂地址、键调用或 TCB 假设。当前有限虚拟 smoke 结果不能作为实体相机结论或完整第三方启动认证。
 
 ## 来源与许可
 
 - [QEMU 9.2.4](https://github.com/qemu/qemu/tree/v9.2.4)：遵循其原有许可证。
-- [LumiMod/s5-emulator](https://github.com/LumiMod/s5-emulator)：构建时下载固定提交的五个必要参考文件；来源和摘要见 `deps.lock.json`。
-- 本仓库已有源文件的 SPDX 与版权声明保持原样；未为第三方内容重新指定许可证。详细来源和发布范围见 [来源说明](docs/SOURCES.md)。
+- [LumiMod/s5-emulator](https://github.com/LumiMod/s5-emulator)：固定参考源码的提交和摘要见 `deps.lock.json`。
+- 保留已有 SPDX 与版权声明，不为第三方内容重新指定许可。源码同步说明见 [SOURCES](docs/SOURCES.md)。

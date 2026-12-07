@@ -1,5 +1,5 @@
 {
-  "s1_source_commit": "f8af9cbb465356305a765f36a824ba6442f61a7b",
+  "s1_source_commit": "efc4ce07a6817e5917df5175641512dea65f248a",
   "qemu": {
     "version": "9.2.4",
     "url": "https://github.com/qemu/qemu/archive/refs/tags/v9.2.4.tar.gz",

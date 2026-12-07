@@ -15,6 +15,8 @@ static void s1_rtos_machine_class_init(ObjectClass *oc, void *data)
 
     mc->desc = "Panasonic S1 RTOS SMP research machine (partial, MC892)";
     mc->default_ram_id = "s1-rtos.ram";
+    /* Stock S1 assigns PCI bus address zero inside its >4 GiB CPU aperture. */
+    mc->pci_allow_0_address = true;
 }
 
 static const TypeInfo s1_rtos_machine_type = {

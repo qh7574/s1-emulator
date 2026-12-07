@@ -18,6 +18,7 @@ Usage: patch_qemu.py <qemu-source-dir> [--upstream <s5-emulator/qemu dir>]
 """
 import argparse
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -32,7 +33,7 @@ MACHINE_FILES = [
     "board-setup.h",
 ]
 
-LOCAL_MACHINE_FILES = ["s1.c", "s1-rtos.c", "s1_rtos_profile.h", "s1_ssp_peer.c", "s1_ssp_peer.h", "s1_nand.c", "s1_boot_remap.h", "s1_boot_ddr.h", "s1_boot_phy.h", "s1_boot_apu.h", "s1_apu_runtime_fixture.h"]
+LOCAL_MACHINE_FILES = ["s1.c", "s1-rtos.c", "s1_rtos_profile.h", "s1_pcie.c", "s1_pcie.h", "s1_ssp_peer.c", "s1_ssp_peer.h", "s1_nand.c", "s1_boot_remap.h", "s1_boot_ddr.h", "s1_boot_phy.h", "s1_boot_apu.h", "s1_apu_runtime_fixture.h"]
 
 MESON_ANCHOR = "system_ss.add(when: 'CONFIG_VEXPRESS', if_true: files('vexpress.c'))\n"
 MESON_ADD = (
@@ -402,19 +403,38 @@ PATCHES = [
         "    fprintf(stderr, \"[s1dbg] cpacr_write %08\" PRIx64 \"\\n\", value);\n",
     ),
     # ------------------------------------------------------------------
-    # 4. Disable lazy VFP trapping entirely: the firmware expects VFP to be
-    #    usable without an exception round-trip.
+    # 4. Preserve QEMU's VFP exception checks. Linux lazy context restore
+    #    requires EN=0 to trap; migrate the old unconditional bypass too.
     # ------------------------------------------------------------------
     (
         "target/arm/tcg/translate-vfp.c",
-        "S1 research harness] disable lazy VFP trapping",
         "bool vfp_access_check(DisasContext *s)\n"
-        "{\n",
+        "{\n"
+        "    if (arm_dc_feature(s, ARM_FEATURE_M)) {\n"
+        "        return vfp_access_check_m(s, false);\n"
+        "    } else {\n"
+        "        return vfp_access_check_a(s, false);\n"
+        "    }\n"
+        "}\n",
         "bool vfp_access_check(DisasContext *s)\n"
         "{\n"
         "    /* [S1 research harness] disable lazy VFP trapping: the S1 firmware\n"
         "     * assumes VFP is usable once CPACR is programmed. */\n"
-        "    return true;\n",
+        "    return true;\n"
+        "    if (arm_dc_feature(s, ARM_FEATURE_M)) {\n"
+        "        return vfp_access_check_m(s, false);\n"
+        "    } else {\n"
+        "        return vfp_access_check_a(s, false);\n"
+        "    }\n"
+        "}\n",
+        "bool vfp_access_check(DisasContext *s)\n"
+        "{\n"
+        "    if (arm_dc_feature(s, ARM_FEATURE_M)) {\n"
+        "        return vfp_access_check_m(s, false);\n"
+        "    } else {\n"
+        "        return vfp_access_check_a(s, false);\n"
+        "    }\n"
+        "}\n",
     ),
     # ------------------------------------------------------------------
     # 5. ERET T-bit heuristic: the firmware returns from handlers to Thumb
@@ -479,7 +499,7 @@ PATCHES = [
     # ------------------------------------------------------------------
     (
         "target/arm/helper.c",
-        "S1 research harness] cpu_ldst for op_helper",
+        "S1 research harness] cpu_ld*_code",
         '#include "exec/exec-all.h"\n',
         '#include "exec/exec-all.h"\n'
         '#include "exec/cpu_ldst.h" /* [S1 research harness] cpu_ld*_code */\n',
@@ -594,7 +614,7 @@ PATCHES = [
     # ------------------------------------------------------------------
     (
         "hw/arm/Kconfig",
-        "S1 research harness] vexpress needs PL022",
+        "select PL022 # SPI (s5-rtos)",
         "    select LAN9118\n"
         "    select PFLASH_CFI01\n",
         "    select LAN9118\n"
@@ -734,6 +754,14 @@ PATCHES = [
 # Boot remapping belongs to the actual firmware machine, which is recopied
 # from upstream on every build. Keep both integration and model reproducible.
 PATCHES += [
+    ('hw/pci-host/designware.c', '[S1 PCIe] 64-bit iATU inclusive limit',
+     '    const uint64_t size   = (uint64_t)viewport->limit - base + 1;\n'
+     '    const bool enabled    = viewport->cr[1] & DESIGNWARE_PCIE_ATU_ENABLE;\n',
+     '    /* [S1 PCIe] 64-bit iATU inclusive limit has the same upper32 as base.\n'
+     '     * Subtracting a64-bit base from the raw32-bit limit wraps above4GiB. */\n'
+     '    const uint64_t limit = (base & ~UINT64_C(0xffffffff)) | viewport->limit;\n'
+     '    const uint64_t size = limit >= base ? limit - base + 1 : 0;\n'
+     '    const bool enabled = (viewport->cr[1] & DESIGNWARE_PCIE_ATU_ENABLE) && size;\n'),
     (
         'hw/arm/s5-rtos.c',
         'S1 research harness] boot remap include',
@@ -868,9 +896,99 @@ REPLACE_ALL = [
 ]
 
 
+PATCHES += [
+    ('hw/arm/s5-rtos.c', '[S1 PCIe] explicit transport include',
+     '#include "hw/boards.h"\n',
+     '#include "hw/boards.h"\n#include "s1_pcie.h" /* [S1 PCIe] explicit transport include */\n'),
+    ('hw/arm/s5-rtos.c', '[S1 PCIe] explicit native transport',
+     '    /* Original base table 0x06ff1188 and logical IDs 0x7c..0x80 through\n',
+     '    /* [S1 PCIe] explicit native transport, off unless S1_PCIE=1. */\n'
+     '    s1_pcie_board_init(machine, gic);\n\n'
+     '    /* Original base table 0x06ff1188 and logical IDs 0x7c..0x80 through\n'),
+    ('hw/arm/Kconfig', '[S1 PCIe] DesignWare transport',
+     '    select PL022 # SPI (s5-rtos)\n',
+     '    select PL022 # SPI (s5-rtos)\n'
+     '    select PCI_EXPRESS_DESIGNWARE # [S1 PCIe] DesignWare transport\n'),
+]
+
+
+# Standard single-vector MSI is opt-in for the original S1 nvmd driver, which
+# calls pci_enable_msi_range(dev, 1, 1). Keep the generic MSI-X default intact.
+PATCHES += [
+    ('hw/nvme/ctrl.c', '[S1 NVMe MSI] include',
+     '#include "hw/pci/msix.h"\n',
+     '#include "hw/pci/msix.h"\n#include "hw/pci/msi.h" /* [S1 NVMe MSI] include */\n'),
+    ('hw/nvme/nvme.h', '[S1 NVMe MSI] option',
+     '    bool     msix_exclusive_bar;\n',
+     '    bool     msix_exclusive_bar;\n'
+     '    bool     x_msi; /* [S1 NVMe MSI] option; default false */\n'),
+    ('hw/nvme/ctrl.c', '[S1 NVMe MSI] property',
+     '    DEFINE_PROP_UINT16("mqes", NvmeCtrl, params.mqes, 0x7ff),\n',
+     '    /* [S1 NVMe MSI] property: experimental standard single-vector MSI. */\n'
+     '    DEFINE_PROP_BOOL("x-msi", NvmeCtrl, params.x_msi, false),\n'
+     '    DEFINE_PROP_UINT16("mqes", NvmeCtrl, params.mqes, 0x7ff),\n'),
+    ('hw/nvme/ctrl.c', '[S1 NVMe MSI] init',
+     '    nvme_update_msixcap_ts(pci_dev, n->conf_msix_qsize);\n\n'
+     '    pcie_cap_deverr_init(pci_dev);\n',
+     '    nvme_update_msixcap_ts(pci_dev, n->conf_msix_qsize);\n\n'
+     '    /* [S1 NVMe MSI] init: one 64-bit message, no PCI per-vector mask. */\n'
+     '    if (n->params.x_msi) {\n'
+     '        if (pci_is_vf(pci_dev) || n->params.sriov_max_vfs) {\n'
+     '            error_setg(errp, "x-msi does not support SR-IOV");\n'
+     '            return false;\n'
+     '        }\n'
+     '        if (msi_init(pci_dev, 0, 1, true, false, errp) < 0) {\n'
+     '            return false;\n'
+     '        }\n'
+     '    }\n\n'
+     '    pcie_cap_deverr_init(pci_dev);\n'),
+    ('hw/nvme/ctrl.c', '[S1 NVMe MSI] notify',
+     '    if (~intms & n->irq_status) {\n'
+     '        pci_irq_assert(pci);\n',
+     '    /* [S1 NVMe MSI] notify only completed, unmasked NVMe work.\n'
+     '     * MSI-X takes precedence above; MSI always uses its single vector. */\n'
+     '    if (msi_enabled(pci)) {\n'
+     '        pci_irq_deassert(pci);\n'
+     '        if (~intms & n->irq_status) {\n'
+     '            msi_notify(pci, 0);\n'
+     '        }\n'
+     '        return;\n'
+     '    }\n\n'
+     '    if (~intms & n->irq_status) {\n'
+     '        pci_irq_assert(pci);\n'),
+    ('hw/nvme/ctrl.c', '[S1 NVMe MSI] cleanup',
+     '    memory_region_del_subregion(&n->bar0, &n->iomem);\n',
+     '    msi_uninit(pci_dev); /* [S1 NVMe MSI] cleanup; safe when absent */\n'
+     '    memory_region_del_subregion(&n->bar0, &n->iomem);\n'),
+]
+
+
+PATCHES += [
+    ('hw/pci-host/designware.c', '[S1 PCIe] preserve DBI byte lanes',
+     '        .min_access_size = 4,\n'
+     '        .max_access_size = 4,\n'
+     '        .unaligned = false,\n',
+     '        /* [S1 PCIe] preserve DBI byte lanes for PCI config writes. */\n'
+     '        .min_access_size = 1,\n'
+     '        .max_access_size = 4,\n'
+     '        .unaligned = false,\n'),
+]
+
+
 def apply_text_patch(src: Path, rel: str, marker: str, old: str, new: str) -> str:
     path = src / rel
     text = path.read_text()
+    if (rel == "target/arm/tcg/translate-vfp.c" and
+            old.startswith("bool vfp_access_check(DisasContext *s)\n{")):
+        # A pristine copy in disabled code must not hide an active legacy
+        # definition. Reject mixed or duplicated sources before marker-skip.
+        definitions = re.findall(
+            r"(?m)^\s*(?:static\s+)?bool\s+vfp_access_check\s*\([^;{}()]*\)\s*\{",
+            text)
+        if len(definitions) != 1:
+            raise SystemExit(
+                f"ERROR {rel}: VFP access definition count is {len(definitions)}, expected 1"
+            )
     if marker in text:
         return "skip"
     count = text.count(old)
@@ -913,7 +1031,7 @@ def install_machines(src: Path, upstream: Path) -> None:
             raise SystemExit("ERROR hw/arm/meson.build: vexpress anchor not unique")
         text = text.replace(MESON_ANCHOR, MESON_ADD, 1)
         print("meson: registered s1.c / s5*.c")
-    for extra in ("s1_ssp_peer.c", "s1_nand.c", "s1-rtos.c"):
+    for extra in ("s1_ssp_peer.c", "s1_nand.c", "s1-rtos.c", "s1_pcie.c"):
         if "files('%s')" % extra in text:
             continue
         s1line = "system_ss.add(when: 'CONFIG_VEXPRESS', if_true: files('s1.c'))"
